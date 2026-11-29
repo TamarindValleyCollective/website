@@ -31,6 +31,13 @@
     Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
     Permissions-Policy = "camera=(), microphone=(), payment=(), usb=()"
 
+# The Stays pick-lists for tvc-admin-next (src/pages/stay-booking-options.json.ts): public data, but not a page to index.
+[[headers]]
+  for = "/stay-booking-options.json"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Cache-Control = "public, max-age=300"
+
 # This project's `astro dev` always daemonizes (see CLAUDE.md/AGENTS.md) —
 # it's meant to be started separately with `astro dev --background`. Telling
 # Netlify Dev not to spawn its own framework command and just proxy to the
