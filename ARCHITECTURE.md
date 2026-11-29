@@ -2108,6 +2108,14 @@ never touches Netlify either.
   also returns it, but only for the people in the member's own unit, shown next to their names (a picture
   there also tells the unit who has signed in); no other member endpoint returns it, so other units never see it.
 
+**Stays pick-lists for the new admin app** (`src/pages/stay-booking-options.json.ts`, served at
+`/stay-booking-options.json`): a static JSON file built with the site, holding every non-draft English overnight
+event (slug, title, dates, nights) and the member names. Both are already public (the Events and Members pages show
+them), but they exist only as build-time data, which the private `tvc-admin-next` Worker (Cloudflare) cannot read at
+runtime, so it fetches this file for the event and member pickers on a Stays booking. Nothing private is in it; it
+carries `X-Robots-Tag: noindex` and a 5-minute cache (`netlify.toml`). Events are not filtered to upcoming ones: the
+reader does that by date, so the list stays right between builds.
+
 ## Current Production Status
 
 **tvc.farm is live on this codebase**, verified directly against the production site:
