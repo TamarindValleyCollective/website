@@ -116,6 +116,7 @@ erDiagram
     BUDGET_LINE }o--o| CATEGORY : "for"
     BUDGET_LINE }o--o| FIN_PROJECT : "for"
     DELEGATE ||--o{ UPI_DELEGATE_LINK : "assigned"
+    UPI_LINE ||..o| UPI_DELEGATE_LINK : "same UPI reference number"
     PAYMENT_REQUEST }o--o| DELEGATE : "may name"
 ```
 
@@ -137,8 +138,10 @@ erDiagram
   and paid to one of that employee's party accounts, usually through a payment batch. Employee changes (bank
   details, pay) go through people requests.
 - **Budget:** a budget year holds lines by category and/or project; the dashboards compare them with allocations.
-- **Delegate:** someone who pays on the farm's behalf, identified by a number and optionally capped. A UPI
-  transaction (by its reference) is linked to the delegate who made it, and a payment request can name one.
+- **Delegate:** someone who pays on the farm's behalf, identified by a number and optionally capped. A UPI line is
+  tied to its delegate **by value**: both carry the same 12-digit UPI reference number (`upi_ref`), and there is no
+  foreign key between `fin_upi_lines` and `fin_upi_delegate_links`. A payment request names its delegate by a real
+  foreign key (`delegate_id`), allowed only when the request was paid via a delegate.
   **UPI operator:** a named person whose signatures identify who made a UPI payment on a statement.
 - **Audit log:** `fin_audit_log` records finance actions, reads included. It points at an admin
   (`staff_users`), not at a party.
