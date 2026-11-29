@@ -19,12 +19,13 @@ so check it before relying on it.
 
 ```mermaid
 erDiagram
-    HOUSEHOLD ||--o{ PERSON : "has members"
+    HOUSEHOLD ||--o{ HOUSEHOLD_MEMBER : has
+    PERSON ||--o{ HOUSEHOLD_MEMBER : "belongs through"
     HOUSEHOLD ||--o{ PLOT : owns
     HOUSEHOLD ||--o| UNIT_STORY : "tells one"
     HOUSEHOLD ||--o{ UNIT_CONTRACT : "holds"
     HOUSEHOLD }o..o{ UNIT : "owns (by farm unit)"
-    UNIT_POOL ||--o{ UNIT : groups
+    UNIT_POOL |o--o{ UNIT : groups
     UNIT_POOL ||--o{ UNIT_CONTRACT : "is the type of"
     STAY ||--o{ TENT_ASSIGNMENT : "has"
     TENT_ASSIGNMENT }o--|| UNIT : "in"
@@ -32,7 +33,7 @@ erDiagram
     GUEST }o--|| STAY_PERSON : "is a"
     PARTY }o--o| HOUSEHOLD : "may be"
     PARTY }o--o| PERSON : "may be"
-    PARTY ||--o{ ALLOCATION : "paid or received"
+    PARTY |o--o{ ALLOCATION : "paid or received"
     ALLOCATION }o--o| PROJECT : "may name"
     EVENT_BOOKING }o..|| EVENT_PAGE : "pays for (by slug)"
     STAY }o..o| EVENT_PAGE : "may belong to (by slug)"
@@ -85,18 +86,25 @@ allocations (what it was for), and each allocation names a party. Everything els
 ```mermaid
 erDiagram
     ENTITY ||--o{ BANK_ACCOUNT : owns
-    BANK_ACCOUNT ||--o{ IMPORT_BATCH : "imported in"
+    BANK_ACCOUNT |o--o{ IMPORT_BATCH : "imported in"
+    BANK_ACCOUNT ||--o{ BANK_LINE : "has"
+    BANK_ACCOUNT |o--o{ UPI_LINE : "has"
     IMPORT_BATCH ||--o{ BANK_LINE : holds
     IMPORT_BATCH ||--o{ UPI_LINE : holds
     BANK_LINE ||--o{ ALLOCATION : "split into"
     UPI_LINE }o--o| BANK_LINE : "belongs to"
     ALLOCATION }o--o| PARTY : "paid to or from"
-    ALLOCATION }o--o| CATEGORY : "filed under"
+    ALLOCATION }o--|| CATEGORY : "filed under"
     ALLOCATION }o--o| FIN_PROJECT : "tagged to"
     ALLOCATION }o--o| RULE : "set by"
-    ALLOCATION ||--o{ VOUCHER : "backed by"
+    ALLOCATION }o--o| HOUSEHOLD : "against (member unit)"
+    ALLOCATION }o--o| ALLOCATION : "reverses"
+    PARTY }o--o| PARTY : "merged into"
+    VOUCHER }o--o| PAYMENT_REQUEST : "backs"
+    VOUCHER }o--o| PAYMENT_BATCH : "backs"
+    ALLOCATION |o--o{ VOUCHER : "backed by"
     RULE }o--o| PARTY : "suggests"
-    RULE }o--o| CATEGORY : "suggests"
+    RULE }o--|| CATEGORY : "suggests"
     PARTY }o--o| HOUSEHOLD : "may be"
     PARTY }o--o| PERSON : "may be"
     PARTY ||--o{ PARTY_ACCOUNT : "paid through"
@@ -105,7 +113,7 @@ erDiagram
     PAYMENT_REQUEST }o--o| BANK_LINE : "settled by"
     PAYMENT_REQUEST }o--o| UPI_LINE : "settled by"
     PAYMENT_BATCH }o--o| BANK_LINE : "paid as one line"
-    EMPLOYEE }o--o| PARTY : "is"
+    EMPLOYEE }o--|| PARTY : "is"
     PAYROLL_RUN ||--o{ PAYROLL_LINE : holds
     PAYROLL_RUN }o--o| PAYMENT_BATCH : "paid in"
     PAYROLL_LINE }o--|| EMPLOYEE : "pays"
@@ -146,9 +154,10 @@ erDiagram
 - **Audit log:** `fin_audit_log` records finance actions, reads included. It points at an admin
   (`staff_users`), not at a party.
 
-**Where finance meets the other modules.** Only two links are real foreign keys: a party may be a member household
+**Where finance meets the other modules.** Three real foreign keys: a party may be a member household
 (`household_id`) and a member person (`person_id`), kept in step by triggers when a person joins or leaves a
-household. Event booking payments, stays and partner activity have **no foreign key** into the ledger; money for
+household; and an allocation may name the **member household the payment is against** (`fin_allocations.household_id`,
+used for maintenance by year), which is not always the payer's own household. Event booking payments, stays and partner activity have **no foreign key** into the ledger; money for
 them reaches it only as imported bank or Razorpay lines that a person or a rule then allocates. Do not assume you
 can join an event booking or a stay to a ledger line by id.
 
@@ -165,11 +174,13 @@ erDiagram
     HOUSEHOLD ||--o{ PLOT : owns
     HOUSEHOLD ||--o{ HOUSE_PATTA : holds
     HOUSEHOLD ||--o{ LAND_DOCUMENT : holds
+    LAND_DOCUMENT |o--o{ PLOT : "source of"
+    LAND_DOCUMENT |o--o{ HOUSE_PATTA : "source of"
     HOUSEHOLD ||--o| MEMBER_CARD : has
     HOUSEHOLD ||--o| UNIT_STORY : tells
-    UNIT_STORY ||--o{ UNIT_STORY_ASSESSMENT : "risk-checked by"
+    HOUSEHOLD ||--o{ UNIT_STORY_ASSESSMENT : "risk-checked as"
     PERSON ||--o| MEMBER_STORY : tells
-    MEMBER_STORY ||--o{ STORY_ASSESSMENT : "risk-checked by"
+    PERSON ||--o{ STORY_ASSESSMENT : "risk-checked as"
     HOUSEHOLD ||--o{ UNIT_OFFER : "is offered"
     UNIT_POOL ||--o{ UNIT_OFFER : "type of"
     UNIT_OFFER ||--o| UNIT_CONTRACT : "becomes"
@@ -178,19 +189,23 @@ erDiagram
     HOUSEHOLD ||--o| PAYOUT_ACCOUNT : "paid to"
     HOUSEHOLD ||--o{ FEATURE_ACCESS : "granted"
     HOUSEHOLD ||--o{ FAMILY_REQUEST : "asks to add"
-    HOUSEHOLD ||--o{ ADMIN_NOTICE : "told"
+    HOUSEHOLD |o--o{ ADMIN_NOTICE : "told"
     HOUSEHOLD ||--o{ HOUSEHOLD_NOTE : "noted on"
-    PERSON ||--o{ MEMBER_AUDIT_LOG : "acted in"
+    PERSON |o--o{ MEMBER_AUDIT_LOG : "acted in"
     HOUSEHOLD }o..o| SITE_MAP_UNIT : "stands at (by house number)"
     SITE_MAP_CLUSTER ||--o{ SITE_MAP_UNIT : groups
     HOUSEHOLD }o..o{ UNIT : "owns (by farm unit)"
 ```
 
+- Not drawn, to keep the diagram readable: several tables record which **person** did something (a family request's
+  `requested_by`, an offer's `requested_by`, a contract's `signed_uploaded_by`, a story's `submitted_by`, a land
+  document's uploader). Those are real foreign keys to a person.
 - **Household** is the hub: nearly every member record points at it. **Person** (`member_people`) joins households
   through `member_household_members`, so one person can in principle sit in several households and a household has
   several people. Sign-in is a person, with Google.
-- A **unit story** is one per household (the unit's story); a **member story** is one per person. Both are
-  risk-checked by an assessment table that runs in shadow mode.
+- A **unit story** is one per household; a **member story** is one per person. Each has a risk-assessment table
+  (shadow mode), but an assessment points at the **household** or **person**, not at the story row, and there can be
+  many over time.
 - **Offer then contract:** a household is offered a unit type (a pool, such as 1 BHK), and a signed contract
   follows. Both point at the pool, not at one unit.
 - **Feature access** switches a feature (today only `rental`) on for a household.
@@ -208,9 +223,9 @@ erDiagram
     TENT_ASSIGNMENT }o--|| UNIT : "in"
     TENT_ASSIGNMENT ||--o{ GUEST : has
     GUEST }o--|| STAY_PERSON : "is a"
-    UNIT_POOL ||--o{ UNIT : groups
-    STAY ||--o{ BOOKING_NOTICE : "finalised by"
-    STAY ||--o{ CHANGE_REQUEST : "changed by"
+    UNIT_POOL |o--o{ UNIT : groups
+    STAY ||--o| BOOKING_NOTICE : "finalised by"
+    STAY |o--o{ CHANGE_REQUEST : "changed by"
     STAY }o..o| EVENT_PAGE : "belongs to (by slug)"
     UNIT }o..o| HOUSEHOLD : "owned by (farm unit)"
 ```
@@ -263,10 +278,10 @@ erDiagram
     STAFF_USER ||--o| MFA_STATE : "unlocks with"
     STAFF_USER ||--o{ MFA_FACTOR : has
     STAFF_USER ||--o{ RECOVERY_CODE : has
-    STAFF_USER ||--o{ STAFF_AUDIT_LOG : "recorded in"
-    STAFF_USER ||--o{ FINANCE_AUDIT_LOG : "recorded in"
+    STAFF_USER |o--o{ STAFF_AUDIT_LOG : "recorded in"
+    STAFF_USER |o--o{ FINANCE_AUDIT_LOG : "recorded in"
     WA_CONVERSATION ||--o{ WA_MESSAGE : holds
-    WA_MESSAGE ||--o{ WA_ASSESSMENT : "risk-checked by"
+    WA_MESSAGE ||--o| WA_ASSESSMENT : "risk-checked by"
     WA_CONVERSATION }o..o| PERSON : "is (by phone number)"
     WA_CONVERSATION }o..o| STAY_PERSON : "is (by phone number)"
 ```
@@ -309,6 +324,8 @@ column on a table outside its own module). Those are the links this page exists 
 ## Review log
 
 - **2026-11-29** First draft from the migrations (Sharath to review).
+- **2026-11-29** Audited every line against the migration foreign keys (script, not by eye): fixed 2 wrong lines, 14
+  required/optional or one/many markers, and added the missing allocation-to-household link and four finance links.
 - **2026-11-29** Added "Other modules in more detail" (members, stays, events, partners, admin, WhatsApp). Removed the
   household-books-stay line from the first diagram: no foreign key backs it. Marked value-only links dotted.
 - **2026-11-29** Added "Finance in more detail" (Sharath asked; from `fin_*` foreign keys, not yet reviewed).
