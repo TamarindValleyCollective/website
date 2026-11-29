@@ -6,10 +6,14 @@ about the links between them.
 
 **Last reviewed:** 2026-11-29 (drafted from the migrations; not yet reviewed by a person)
 
-The first diagram shows only the links that matter across modules. Finance is the one module with its own diagram
-below, because most money, whoever it is for, ends up in the ledger. The other modules' tables are in their design
-docs (`docs/partner-api/`, and `docs/finance/FINANCE.md` for finance detail). Names below are concepts; the tables
-behind them are `member_*`, `accommodation_*`, `fin_*` and `partner_*`.
+The first diagram shows only the links that matter across modules. Below it, each module has a diagram of its own
+(finance, then members, stays, events, partners, admin and the rest). Detail lives in the design docs
+(`docs/partner-api/`, `docs/finance/FINANCE.md`). Names below are concepts; the tables behind them are `member_*`,
+`accommodation_*`, `event_*`, `fin_*`, `partner_*`, `staff_*`, `site_map_*` and `whatsapp_*`.
+
+**Solid line = a real database foreign key. Dotted line = a link by value only** (a number, a slug or a phone
+number that matches by convention, with nothing in the database to enforce it). A dotted link can silently break,
+so check it before relying on it.
 
 ## Diagram
 
@@ -19,31 +23,33 @@ erDiagram
     HOUSEHOLD ||--o{ PLOT : owns
     HOUSEHOLD ||--o| UNIT_STORY : "tells one"
     HOUSEHOLD ||--o{ UNIT_CONTRACT : "holds"
-    HOUSEHOLD ||--o{ STAY : books
+    HOUSEHOLD }o..o{ UNIT : "owns (by farm unit)"
     UNIT_POOL ||--o{ UNIT : groups
     UNIT_POOL ||--o{ UNIT_CONTRACT : "is the type of"
-    STAY ||--|{ GUEST : "has"
+    STAY ||--o{ TENT_ASSIGNMENT : "has"
+    TENT_ASSIGNMENT }o--|| UNIT : "in"
+    TENT_ASSIGNMENT ||--o{ GUEST : "has"
     GUEST }o--|| STAY_PERSON : "is a"
-    STAY }o--o{ UNIT : "assigned to"
     PARTY }o--o| HOUSEHOLD : "may be"
     PARTY }o--o| PERSON : "may be"
     PARTY ||--o{ ALLOCATION : "paid or received"
     ALLOCATION }o--o| PROJECT : "may name"
-    EVENT_BOOKING }o--|| EVENT_PAGE : "pays for"
-    STAY }o--o| EVENT_PAGE : "may belong to"
+    EVENT_BOOKING }o..|| EVENT_PAGE : "pays for (by slug)"
+    STAY }o..o| EVENT_PAGE : "may belong to (by slug)"
 ```
 
 ## The core things
 
 **Household and person (members)**
-A household is the member unit: it owns plots, holds the member card, tells the unit story and books stays. A
+A household is the member unit: it owns plots, holds the member card and tells the unit story. It does not book stays through a link: a member stay on
+the calendar carries no household reference (see "Open questions"). A
 person (`member_people`) belongs to a household and is who signs in with Google, by email (not every person has
 one yet). Most member records hang off the household.
 
 **Stay (accommodation booking)**
 One row in the accommodation calendar, with a type: public event, private event, casual stay, member stay, unit
 closure or farm closure. Closures block the calendar and have no guests. A stay is assigned to units through
-tent assignments, and its guests are stay people.
+tent assignments (one per unit), and each assignment has its guests, who are stay people.
 _Avoid_: reservation (when you mean the calendar row), booking (alone, when it could mean an event booking).
 
 **Stay person**
@@ -143,6 +149,131 @@ household. Event booking payments, stays and partner activity have **no foreign 
 them reaches it only as imported bank or Razorpay lines that a person or a rule then allocates. Do not assume you
 can join an event booking or a stay to a ledger line by id.
 
+## Other modules in more detail
+
+Dotted lines are links by value (see the key at the top).
+
+### Members
+
+```mermaid
+erDiagram
+    HOUSEHOLD ||--o{ HOUSEHOLD_MEMBER : has
+    PERSON ||--o{ HOUSEHOLD_MEMBER : "belongs through"
+    HOUSEHOLD ||--o{ PLOT : owns
+    HOUSEHOLD ||--o{ HOUSE_PATTA : holds
+    HOUSEHOLD ||--o{ LAND_DOCUMENT : holds
+    HOUSEHOLD ||--o| MEMBER_CARD : has
+    HOUSEHOLD ||--o| UNIT_STORY : tells
+    UNIT_STORY ||--o{ UNIT_STORY_ASSESSMENT : "risk-checked by"
+    PERSON ||--o| MEMBER_STORY : tells
+    MEMBER_STORY ||--o{ STORY_ASSESSMENT : "risk-checked by"
+    HOUSEHOLD ||--o{ UNIT_OFFER : "is offered"
+    UNIT_POOL ||--o{ UNIT_OFFER : "type of"
+    UNIT_OFFER ||--o| UNIT_CONTRACT : "becomes"
+    HOUSEHOLD ||--o{ UNIT_CONTRACT : signs
+    UNIT_POOL ||--o{ UNIT_CONTRACT : "type of"
+    HOUSEHOLD ||--o| PAYOUT_ACCOUNT : "paid to"
+    HOUSEHOLD ||--o{ FEATURE_ACCESS : "granted"
+    HOUSEHOLD ||--o{ FAMILY_REQUEST : "asks to add"
+    HOUSEHOLD ||--o{ ADMIN_NOTICE : "told"
+    HOUSEHOLD ||--o{ HOUSEHOLD_NOTE : "noted on"
+    PERSON ||--o{ MEMBER_AUDIT_LOG : "acted in"
+    HOUSEHOLD }o..o| SITE_MAP_UNIT : "stands at (by house number)"
+    SITE_MAP_CLUSTER ||--o{ SITE_MAP_UNIT : groups
+    HOUSEHOLD }o..o{ UNIT : "owns (by farm unit)"
+```
+
+- **Household** is the hub: nearly every member record points at it. **Person** (`member_people`) joins households
+  through `member_household_members`, so one person can in principle sit in several households and a household has
+  several people. Sign-in is a person, with Google.
+- A **unit story** is one per household (the unit's story); a **member story** is one per person. Both are
+  risk-checked by an assessment table that runs in shadow mode.
+- **Offer then contract:** a household is offered a unit type (a pool, such as 1 BHK), and a signed contract
+  follows. Both point at the pool, not at one unit.
+- **Feature access** switches a feature (today only `rental`) on for a household.
+- **Payout account** is where a household's rental income goes. It is a member's own record and is separate from
+  finance party accounts, even though both hold bank details.
+- **Site map** is a drawing of the farm. A household stands at a site map unit by `house_no`, matched by number only.
+- The **member to unit** link is `accommodation_units.owner_farm_unit` matching `member_households.farm_unit`. It
+  is not a foreign key, so renaming or retiring a farm unit would silently break it.
+
+### Stays (accommodation)
+
+```mermaid
+erDiagram
+    STAY ||--o{ TENT_ASSIGNMENT : has
+    TENT_ASSIGNMENT }o--|| UNIT : "in"
+    TENT_ASSIGNMENT ||--o{ GUEST : has
+    GUEST }o--|| STAY_PERSON : "is a"
+    UNIT_POOL ||--o{ UNIT : groups
+    STAY ||--o{ BOOKING_NOTICE : "finalised by"
+    STAY ||--o{ CHANGE_REQUEST : "changed by"
+    STAY }o..o| EVENT_PAGE : "belongs to (by slug)"
+    UNIT }o..o| HOUSEHOLD : "owned by (farm unit)"
+```
+
+- A **stay** (`accommodation_bookings`) has a type (public event, private event, casual, member, unit closure,
+  farm closure). It has no guests of its own: **guests hang off tent assignments**, one assignment per unit used.
+  A guest is a **stay person**; the same person can be a guest on many stays.
+- **Unit** is the physical place and its id is the farm number (such as `F-12`), used as a key by the calendar,
+  bookings and the partner API, never as a display name. A unit belongs to at most one **pool**.
+- A stay's link to an **event page** is the event slug, which is text. Nothing checks that the page exists.
+- A stay has an audit log (`accommodation_booking_audit_log`) of who changed it.
+
+### Events and event payments
+
+```mermaid
+erDiagram
+    EVENT_PAGE ||..o{ EVENT_BOOKING_REQUEST : "booked via (by reference)"
+    EVENT_BOOKING_REQUEST }o..o{ EVENT_PAYMENT : "paid by (by reference)"
+    EVENT_PAYMENT }o..o| RAZORPAY_PAYMENT_LINK : "settled by"
+    EVENT_PAGE ||..o{ STAY : "hosts (by slug)"
+```
+
+- This is the loosest module: **no foreign keys at all**. A booking request and a payment share an
+  `event_reference_id` (the Razorpay payment link's own reference, such as `foraging-day-2026-10-10`), and a payment
+  is keyed by its Razorpay payment id. The event page is a content file, not a database row, so it cannot be a
+  foreign key.
+- Neither table links to a household, a person, a stay person or the ledger. The attendee is identified by phone
+  number only.
+
+### Partners (Linger)
+
+```mermaid
+erDiagram
+    PARTNER_API_KEY }o..o{ PARTNER_UNIT_ACCESS : "grants (by partner id)"
+    PARTNER_API_KEY }o..o{ PARTNER_POOL_ACCESS : "grants (by partner id)"
+    PARTNER_UNIT_ACCESS }o--|| UNIT : "on"
+    PARTNER_POOL_ACCESS }o--|| UNIT_POOL : "on"
+    PARTNER_EVENT }o..o| UNIT : "about (by subject)"
+```
+
+- A partner is a text `partner_id` (such as `linger`) shared by keys, grants and events, with no partner table.
+  Access is by unit or by pool. A **partner event** (`unit.offered` and the like) records what happened, with a free
+  `subject`, so it can name a unit by its text id but does not enforce it.
+
+### Admin and everything else
+
+```mermaid
+erDiagram
+    STAFF_USER ||--o{ MODULE_ROLE : "has per module"
+    STAFF_USER ||--o| MFA_STATE : "unlocks with"
+    STAFF_USER ||--o{ MFA_FACTOR : has
+    STAFF_USER ||--o{ RECOVERY_CODE : has
+    STAFF_USER ||--o{ STAFF_AUDIT_LOG : "recorded in"
+    STAFF_USER ||--o{ FINANCE_AUDIT_LOG : "recorded in"
+    WA_CONVERSATION ||--o{ WA_MESSAGE : holds
+    WA_MESSAGE ||--o{ WA_ASSESSMENT : "risk-checked by"
+    WA_CONVERSATION }o..o| PERSON : "is (by phone number)"
+    WA_CONVERSATION }o..o| STAY_PERSON : "is (by phone number)"
+```
+
+- **Admin** is `staff_users`, with a role per module, a second factor and an audit log. Many records store who
+  acted as a `staff_users` id (finance `created_by`, for example). A member person is never an admin by link.
+- **WhatsApp** conversations are keyed by phone number alone. They are not linked to a household, person, stay
+  person or event booking; any of those is found only by matching the number. Sends and opt-outs are also by number.
+- **Usage meters** (`usage_*`) and the **site map** (apart from the household house number) stand alone.
+
 ## How to review
 
 Read the diagram and each paragraph and ask: is this still how it works? Then fix the page, bump the date above, and
@@ -163,10 +294,18 @@ column on a table outside its own module). Those are the links this page exists 
   tested. Check the cardinalities, and whether an allocation may really have no party.
 - Is it right that event booking payments and stays have no link into the ledger, or should reconciliation record
   one (see `RAZORPAY.md` and the payment reconciliation gaps)?
+- **Member stays have no link to a household.** The calendar's member stay type has no household, person or
+  contract reference, and a unit is tied to its owner only by farm unit number. Is that intended? It means "show a
+  member their stays" and "which stays were in this member's home" can't be answered from the database.
+- Dotted links break silently: farm unit number (unit to household), house number (household to site map), event
+  slug (stay and booking to event page), partner id, and phone number (WhatsApp). Which of these should become
+  real foreign keys, and which are fine as they are?
 - Should a stay person ever be linked to a member person, for example to show a member their own past stays? Today
   they are separate by design.
 
 ## Review log
 
 - **2026-11-29** First draft from the migrations (Sharath to review).
+- **2026-11-29** Added "Other modules in more detail" (members, stays, events, partners, admin, WhatsApp). Removed the
+  household-books-stay line from the first diagram: no foreign key backs it. Marked value-only links dotted.
 - **2026-11-29** Added "Finance in more detail" (Sharath asked; from `fin_*` foreign keys, not yet reviewed).
