@@ -1477,7 +1477,11 @@ On every push to `main`, Netlify runs:
 1. `astro build` — prerenders every route to static HTML into `dist/`.
 2. `build-chat-context.mjs` — strips repeated Nav/Footer markup out of the built HTML and
    writes the remaining page text into a single JSON corpus (`site-content.json`, regenerated
-   every build, gitignored) — used by both the chat widget and `search-ai.mts`'s retrieval.
+   every build, gitignored) — used by both the chat widget and `search-ai.mts`'s retrieval. It
+   also writes a public copy, without the `/internal` pages, to `dist/site-content.json`
+   (published at `/site-content.json`, `noindex`): tvc-admin-next's WhatsApp "Suggest reply" reads
+   it to ground a drafted reply in the site's own words (that app runs where the bundled corpus is
+   not available). Nothing private belongs in it: it holds only text the public pages already show.
 
 `netlify.toml` declares the build command, publish directory (`dist`), and functions directory
 (`netlify/functions`).
