@@ -2,6 +2,10 @@
 
 The language used in this repo. Terms are added here as they are settled; see `docs/adr/` for decisions.
 
+How the core things relate across modules (household, person, stay, unit, party, event, admin, partner) is in
+`docs/domain-map.md`. Read it before work that links two modules. Note in particular: a stay person is not a member
+person, and "event" can mean an event page, an event booking or a finance Event.
+
 ## Finance
 
 The finance module replaces the Google Sheets that run TVC's money (`docs/finance/DESIGN.md`).

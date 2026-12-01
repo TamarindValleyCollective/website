@@ -5,6 +5,13 @@ services, serverless functions) with a Mermaid diagram. **Update it in the same 
 whenever something affects that picture — a new integration, a new function, a hosting
 change, a new external service call, etc. Don't let it drift from what's actually in the repo.
 
+## Domain map
+
+`docs/domain-map.md` is how the core things (household, person, stay, unit, party, event, admin, partner)
+relate across modules, kept for Sharath to review regularly. **Update it in the same change** whenever a
+migration or feature adds or changes a link between two modules, or a new core thing appears. Add a line to its
+review log, and leave "Last reviewed" alone: only Sharath's review changes that date.
+
 ## Razorpay documentation
 
 `RAZORPAY.md` documents what we actually do with Razorpay — payment links in use, the site's
