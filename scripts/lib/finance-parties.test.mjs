@@ -13,6 +13,7 @@ import {
   partyForResponse,
   canVerifyAccount,
   replacesVerified,
+  reviewFlags,
   auditDetailIsSafe,
   partyNameKey,
   findSimilarParties,
@@ -80,6 +81,29 @@ test('two parties sharing one account are flagged on both; the same party twice 
   assert.deepEqual(flags.get('a2'), ['p1']);
   assert.equal(flags.has('a3'), false);
   assert.equal(flags.has('a5'), false);
+});
+
+test('a shared account stops being flagged once reviewed, until another party joins it', () => {
+  const today = '2026-12-05';
+  const mine = (over = {}) => row({ id: 'a1', party_id: 'p1', created_at: '2026-11-21T10:00:00Z', ...over });
+  const theirs = (over = {}) => row({ id: 'a2', party_id: 'p2', created_at: '2026-11-22T10:00:00Z', ...over });
+  // unreviewed: flagged
+  let rows = [mine(), theirs()];
+  assert.deepEqual(reviewFlags([rows[0]], sharedAccountFlags(rows), today).get('a1'), ['shared_account']);
+  // reviewed after both existed: not flagged, on either side that was reviewed
+  rows = [mine({ reviewed_at: '2026-12-05T09:00:00Z' }), theirs()];
+  assert.equal(reviewFlags([rows[0]], sharedAccountFlags(rows), today).get('a1'), undefined);
+  assert.deepEqual(reviewFlags([rows[1]], sharedAccountFlags(rows), today).get('a2'), ['shared_account'], 'the other party has not been reviewed');
+  // a third party joins the account after the review: flagged again
+  rows = [mine({ reviewed_at: '2026-11-30T09:00:00Z' }), theirs(), row({ id: 'a3', party_id: 'p3', created_at: '2026-12-02T10:00:00Z' })];
+  assert.deepEqual(reviewFlags([rows[0]], sharedAccountFlags(rows), today).get('a1'), ['shared_account']);
+  // a flags map not built by sharedAccountFlags has no group time: the flag stays (safe side)
+  assert.deepEqual(reviewFlags([mine({ reviewed_at: '2026-12-05T09:00:00Z' })], new Map([['a1', ['p2']]]), today).get('a1'), ['shared_account']);
+  // the whole response agrees: reviewed, so the party no longer needs review
+  rows = [mine({ reviewed_at: '2026-12-05T09:00:00Z' }), theirs()];
+  const out = partyForResponse({ id: 'p1', name: 'Test Person', kind: 'employee', active: true, household_id: null }, [rows[0]], sharedAccountFlags(rows));
+  assert.equal(out.needsReview, false);
+  assert.equal(out.accounts[0].shared, true, 'it is still known to be shared');
 });
 
 test('an account in a response carries only last four, status and the shared flag: no ciphertext, no fingerprint, no number', () => {

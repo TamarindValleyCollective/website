@@ -489,6 +489,11 @@ categories, the requester); routes in `lib/finance-ledger.ts`. `0083` is applied
   line no certain match covers by the payee the bank names (`payeeOf`; one row per unit for maintenance), offers `candidateParties` as the best
   match and a unit's residents first, and applies one chosen party to all of that payee's lines through the same `POST /allocations/parties`. A
   maintenance payee cannot be added there (members come from the member records); lines with no name in the narration are left for the line sheet. The posted-line sheet offers it as "Add party", and double-clicking the party cell of such a line edits it in the table row.
+- **A shared account can be marked reviewed.** An account that another party also holds is flagged on both (`shared_account`: a joint account or a family can be intended). "Mark reviewed"
+  (`POST /parties/{id}/review`, which stamps `reviewed_at` on all of the party's accounts) now clears that flag too, until a NEWER account joins the group: `sharedAccountFlags` carries each
+  account's group-newest `created_at` on the map as `groupNewest`, and `reviewFlags` skips the flag when `reviewed_at` is not earlier than it. A map without `groupNewest` keeps the flag (safe
+  side). Each party is reviewed on its own. Changed 2026-12-05 (owner: employees who share an account are normal and stayed on "Needs review" with no way to clear it); the sheet's button is
+  "Shared account: reviewed" and the reason is printed under the account.
 - **The Ledger is a table** (docs/finance/FINANCE.md, "The table", below). Filter chips (To allocate, To review, All) with counts and a
   search; a checkbox on every line, shift-click for a range; category, party and wording are cells you edit in place; a bar for what
   to do to the selected lines; posting is a separate, confirmed step. A line that needs splitting, a refund or a review decision opens
