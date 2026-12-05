@@ -493,7 +493,7 @@ categories, the requester); routes in `lib/finance-ledger.ts`. `0083` is applied
   (`POST /parties/{id}/review`, which stamps `reviewed_at` on all of the party's accounts) now clears that flag too, until a NEWER account joins the group: `sharedAccountFlags` carries each
   account's group-newest `created_at` on the map as `groupNewest`, and `reviewFlags` skips the flag when `reviewed_at` is not earlier than it. A map without `groupNewest` keeps the flag (safe
   side). Each party is reviewed on its own. Changed 2026-12-05 (owner: employees who share an account are normal and stayed on "Needs review" with no way to clear it); the sheet's button is
-  "Shared account: reviewed" and the reason is printed under the account.
+  "Shared account: reviewed" and the reason is printed under the account. Who it is shared with is a pill on the account (`sharedWith`: the other parties' ids, which the page turns into names from the list it already has): amber while flagged, plain once reviewed.
 - **The Ledger is a table** (docs/finance/FINANCE.md, "The table", below). Filter chips (To allocate, To review, All) with counts and a
   search; a checkbox on every line, shift-click for a range; category, party and wording are cells you edit in place; a bar for what
   to do to the selected lines; posting is a separate, confirmed step. A line that needs splitting, a refund or a review decision opens

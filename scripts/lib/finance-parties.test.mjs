@@ -112,6 +112,8 @@ test('an account in a response carries only last four, status and the shared fla
   const text = JSON.stringify(out);
   assert.equal(out.shown, 'ending 0001');
   assert.equal(out.shared, true);
+  assert.deepEqual(out.sharedWith, ['p2'], 'who it is shared with, as party ids');
+  assert.deepEqual(accountForResponse(stored).sharedWith, []);
   assert.equal(out.status, 'verified');
   for (const secret of ['SECRETCIPHER', ACCOUNT, fp(ACCOUNT), 'account_enc', 'fingerprint']) assert.ok(!text.includes(secret), `leaked ${secret}`);
 });

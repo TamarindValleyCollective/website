@@ -70,7 +70,7 @@ import StepUpSheet from '../../../components/StepUpSheet.astro';
   declare const google: any;
   const CLIENT_ID = import.meta.env.PUBLIC_GOOGLE_CLIENT_ID;
 
-  type Account = { id: string; method: 'bank' | 'upi'; shown: string; status: 'unverified' | 'verified'; shared: boolean; validFrom: string | null; retiredOn: string | null; payableNow: boolean; review: string[]; verification: { at: string | null; by: string | null; method: string | null; methodLabel: string; note: string | null; name?: string | null } | null; evidence?: { payment: number; name_check: number; other: number } };
+  type Account = { id: string; method: 'bank' | 'upi'; shown: string; status: 'unverified' | 'verified'; shared: boolean; sharedWith?: string[]; validFrom: string | null; retiredOn: string | null; payableNow: boolean; review: string[]; verification: { at: string | null; by: string | null; method: string | null; methodLabel: string; note: string | null; name?: string | null } | null; evidence?: { payment: number; name_check: number; other: number } };
   type Party = { id: string; name: string; kind: string; active: boolean; householdId: string | null; formerSince: string | null; accounts: Account[]; earlierAccounts: number; needsReview: boolean; mergedCount: number; lastPaid: string | null; paidPaise: number; lastReceived: string | null; receivedPaise: number; lines: number; postings: number; usualCategory: string | null; usualDirection: 'debit' | 'credit' | null };
   type Suggestion = { id: string; type: 'merge' | 'rename' | 'kind'; partyId: string; targetId?: string; to?: string; what: string; why: string };
   type Data = { kinds: string[]; canEdit: boolean; canVerify: boolean; me: { id: string; ready: boolean; hasPasskey: boolean; stepUpValid: boolean } | null; parties: Party[]; suggestions: Suggestion[]; needsReviewCount: number };
@@ -185,7 +185,7 @@ import StepUpSheet from '../../../components/StepUpSheet.astro';
   const REVIEW_TEXT: Record<string, string> = {
     multiple_live_accounts: 'This payee has two bank accounts in use. Retire the old one, or confirm that keeping both is intended.',
     missing_ifsc: 'No IFSC code yet. Add it before these details can be verified.',
-    shared_account: 'Another party uses the same account. If that is intended (a family, a joint account), mark it reviewed.',
+    shared_account: 'Check that sharing it is intended (a family, a joint account), then mark it reviewed.',
     no_replacement: 'This account is being retired and no other account is set up to replace it.',
   };
   // ---- the list: what needs doing first. A payee is in one of four states, shown as a quiet dot, so the one loud signal is
@@ -657,6 +657,9 @@ import StepUpSheet from '../../../components/StepUpSheet.astro';
         a.validFrom && a.validFrom > todayIST() ? `Starts on ${niceDate(a.validFrom)}.` : null,
         ...(retired ? [] : a.review.filter((r) => r !== 'multiple_live_accounts').map((r) => REVIEW_TEXT[r] ?? r)),
       ].filter((t): t is string => Boolean(t));
+      // Who the account is shared with: amber while it is flagged for review, plain once someone has marked it reviewed.
+      const sharers = (a.sharedWith ?? []).map((id) => data?.parties.find((x) => x.id === id)?.name ?? 'another party');
+      const sharedPill = a.shared && !retired ? pill(`Shared with ${sharers.length ? sharers.join(', ') : 'another party'}`, a.review.includes('shared_account') ? 'warn' : undefined) : null;
       const status = retired ? pill('Retired', 'crit') : a.retiredOn ? pill('Retiring', 'warn') : a.status === 'verified' ? pill('Verified', 'ok') : pill('Unverified', 'warn');
       const verify = a.status === 'unverified' && !retired && data?.canVerify ? button('Check details…', () => openVerify(p, a)) : null;
       const retire = !retired && data?.canVerify ? button(a.retiredOn ? 'Move date…' : 'Retire…', () => openRetire(p, a)) : null;
@@ -669,7 +672,7 @@ import StepUpSheet from '../../../components/StepUpSheet.astro';
         h(
           'div',
           { class: 'acct' },
-          h('div', { class: 'acct-head' }, h('span', { class: 'title' }, document.createTextNode(`${a.method === 'bank' ? 'Bank account' : 'UPI'} ending `), ...ending.map(diffSpan)), status),
+          h('div', { class: 'acct-head' }, h('span', { class: 'title' }, document.createTextNode(`${a.method === 'bank' ? 'Bank account' : 'UPI'} ending `), ...ending.map(diffSpan)), status, sharedPill),
           full,
           ...notes.map((t) => h('span', { class: 'detail', text: t })),
           verify || retire || addIfsc || viewEvidence ? h('div', { class: 'acct-actions' }, addIfsc, verify, viewEvidence, retire) : null,

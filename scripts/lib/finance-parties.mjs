@@ -217,6 +217,8 @@ export function accountForResponse(row, sharedWith = [], extra = {}) {
     shown: `ending ${row.last4}`,
     status: row.status,
     shared: sharedWith.length > 0,
+    // The other parties that hold this same account (ids only, as the list already names every party): who it is shared with.
+    sharedWith,
     validFrom: row.valid_from ?? null,
     retiredOn: row.retired_on ?? null,
     payableNow: accountPayableOn(row, today).payable,
