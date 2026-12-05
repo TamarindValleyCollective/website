@@ -472,6 +472,12 @@ categories, the requester); routes in `lib/finance-ledger.ts`. `0083` is applied
   `fin_recategorise_allocations` moves chosen allocations (splitting a category); changing type asks for confirmation. These two
   are the only way a posted allocation's category changes (a session setting the guard trigger looks for), and both are audited.
   The merge is on the Rules page; recategorising has a route (`POST /categories/recategorise`) but no screen yet.
+  A fourth (migration 0112, **drafted, not yet applied**): `fin_correct_allocation_party` / `fin_correct_allocation_parties` change the party of a posted
+  allocation from one real party to another, for a **salary allocation on a bank debit** only (never a refund, a reversal row, a draft or a closed month; the
+  target must be in use and not merged). A reason of ten characters or more is required and kept with the old and new party in the append-only
+  `fin_allocation_party_corrections`; the amount, category, month and wording stay frozen. It exists because a reversal only undoes money coming back, so a
+  salary debit whose per-person split named the wrong person (the history import found people who share a bank account matched to their partner) had no way to be put right.
+  Like every finance write the app writes its audit row first and asks for the second factor.
   A third narrow exception (migration 0086): `fin_set_allocation_party` gives a posted allocation a party only when it has none
   (never replacing one, never on a refund); `POST /allocations/{id}/party`, audited as `finance.allocation_party_set`, and a closed
   month needs close-period and a reason. In bulk, `GET /ledger/missing-parties` proposes a party for every posted line without one (read from the
