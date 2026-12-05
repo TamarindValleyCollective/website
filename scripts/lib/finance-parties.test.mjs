@@ -12,6 +12,7 @@ import {
   accountForResponse,
   partyForResponse,
   canVerifyAccount,
+  replacesVerified,
   auditDetailIsSafe,
   partyNameKey,
   findSimilarParties,
@@ -101,12 +102,36 @@ test('a party in a response lists its non-superseded accounts and the count of e
   assert.equal(out.earlierAccounts, 1);
 });
 
-test('the person who entered the details cannot verify them; only unverified details can be verified', () => {
-  assert.equal(canVerifyAccount({ status: 'unverified', created_by: 'u1' }, 'u2').ok, true);
-  assert.equal(canVerifyAccount({ status: 'unverified', created_by: 'u1' }, 'u1').ok, false);
-  assert.equal(canVerifyAccount({ status: 'unverified', created_by: null }, 'u2').ok, true); // entered by the operator script
+test('who may verify: anyone but the person who entered the details, who may only when nothing verified is being replaced', () => {
+  // somebody else, or the operator script's rows: always fine, never tagged
+  assert.deepEqual(canVerifyAccount({ status: 'unverified', created_by: 'u1' }, 'u2'), { ok: true });
+  assert.deepEqual(canVerifyAccount({ status: 'unverified', created_by: null }, 'u2', []), { ok: true });
+  // only unverified details can be verified
   assert.equal(canVerifyAccount({ status: 'verified', created_by: 'u1' }, 'u2').ok, false);
   assert.equal(canVerifyAccount({ status: 'superseded', created_by: 'u1' }, 'u2').ok, false);
+  // the person who entered them, told that nothing verified is replaced: allowed, and tagged
+  assert.deepEqual(canVerifyAccount({ id: 'a2', method: 'bank', status: 'unverified', created_by: 'u1' }, 'u1', []), { ok: true, selfVerified: true });
+  // not told what is replaced: the old strict rule (fails safe)
+  assert.equal(canVerifyAccount({ status: 'unverified', created_by: 'u1' }, 'u1').ok, false);
+  assert.match(canVerifyAccount({ status: 'unverified', created_by: 'u1' }, 'u1').error, /Someone else must verify/);
+});
+
+test('replacing verified details always needs a second person; a first account or replacing unverified details does not', () => {
+  const acct = { id: 'a2', method: 'bank', status: 'unverified', created_by: 'u1', created_at: '2026-12-02T10:00:00Z' };
+  const verifiedThenReplaced = { id: 'a1', method: 'bank', status: 'superseded', verified_at: '2026-11-01T10:00:00Z', created_at: '2026-11-01T09:00:00Z' };
+  const verifiedThenRetiring = { id: 'a1', method: 'bank', status: 'verified', verified_at: '2026-11-01T10:00:00Z', retired_on: '2026-12-31', created_at: '2026-11-01T09:00:00Z' };
+  const neverVerified = { id: 'a1', method: 'bank', status: 'superseded', verified_at: null, created_at: '2026-11-01T09:00:00Z' };
+  const otherMethod = { id: 'u1', method: 'upi', status: 'superseded', verified_at: '2026-11-01T10:00:00Z', created_at: '2026-11-01T09:00:00Z' };
+  assert.equal(canVerifyAccount(acct, 'u1', [verifiedThenReplaced]).ok, false);
+  assert.match(canVerifyAccount(acct, 'u1', [verifiedThenReplaced]).error, /replace details already verified/);
+  assert.equal(canVerifyAccount(acct, 'u1', [verifiedThenRetiring]).ok, false, 'a dated change retires the old account instead of superseding it');
+  assert.equal(canVerifyAccount(acct, 'u1', [neverVerified]).selfVerified, true);
+  assert.equal(canVerifyAccount(acct, 'u1', [otherMethod]).selfVerified, true, 'a verified UPI ID is not replaced by a new bank account');
+  assert.equal(canVerifyAccount(acct, 'u1', [acct]).selfVerified, true, 'the account is not its own predecessor');
+  // a second person can still verify the replacement
+  assert.deepEqual(canVerifyAccount(acct, 'u2', [verifiedThenReplaced]), { ok: true });
+  assert.equal(replacesVerified({ id: 'a2', method: 'bank' }, [verifiedThenReplaced]), true);
+  assert.equal(replacesVerified({ id: 'a2', method: 'bank' }, undefined), false);
 });
 
 test('audit detail is ids, counts and field names: account numbers, UPI ids and IFSC codes are refused', () => {

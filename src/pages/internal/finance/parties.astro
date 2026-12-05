@@ -1187,7 +1187,7 @@ import StepUpSheet from '../../../components/StepUpSheet.astro';
       h('div', { class: 'radios', attrs: { role: 'group', 'aria-label': 'How you checked' } }, ...radios.map((r) => r.node)),
       evidenceBox,
       h('div', { class: 'stack-form' }, labelled('Note (optional)', note)),
-      h('p', { class: 'hint', text: 'Showing these is logged. You cannot verify details you entered yourself.' }),
+      h('p', { class: 'hint', text: 'Showing these is logged. Details you entered yourself can be verified by you and are recorded as self-verified, unless they replace details already verified: then someone else must.' }),
       msg,
       h('div', { class: 'sheet-actions' }, closeBtn(dlg, 'Cancel'), verifyBtn, nextBtn),
     );

@@ -91,8 +91,10 @@ for esbuild, and Node 22.18+ or newer, which imports the registry `.ts` directly
   verifies the new row, the party has no verified account of that method, so later sessions cannot pay it.
 - **Who can do what.** `view` reads the directory (names, kind, "ending 0123", status, shared flag). `allocate` adds and
   edits parties and enters details. `verify-payee` (directors) reveals full details and verifies them, both behind the MFA
-  step-up (the "Unlock editing" on the page); the person who entered details cannot verify them (details loaded by the
-  import script have no creator, so any verifier may confirm those).
+  step-up (the "Unlock editing" on the page); the person who entered details MAY verify them, which is recorded as
+  "self-verified" (`verified_by` = `created_by`, and `selfVerified` in the audit row), EXCEPT when they replace details that were already verified: that always needs a second
+  person (`canVerifyAccount`, `replacesVerified`; changed 2026-12-05, owner's decision: with a small team the second admin was often the same person on another login, and
+  the audit trail plus the unlock and the evidence carry the control; details loaded by the import script have no creator, so any verifier may confirm those).
 - **Never in responses, logs or audit.** List responses are built field by field and carry no ciphertext, fingerprint or
   number. `fin_audit_log.detail` is checked before writing and a number, UPI id or IFSC makes the write fail. Revealing is
   written to the audit log first; if that fails nothing is returned. Audit actions: `finance.party_created`,
@@ -618,7 +620,7 @@ Razorpay's validate-VPA call says whose ID it is, so the suggestion can be the p
   person accepts.
 - **Accepting a looked-up name attaches the UPI ID as evidence-backed, unverified details.** The new party is created with the ID as an
   **unverified** UPI payment detail (the suggestion says `newPartyHasId` when a lookup supplied the name; the page sends the line, the server attaches the ID). Nothing is auto-verified:
-  a different admin with `verify-payee` (the person who adds details cannot verify them, `canVerifyAccount`) opens the verify sheet, where a
+  a different admin with `verify-payee` (the person who adds details may verify them unless they replace verified details, `canVerifyAccount`) opens the verify sheet, where a
   UPI account now offers a method **"Razorpay UPI ID lookup (registered name)"** (`razorpay_vpa`, migration `0103`; bank accounts do not).
   One click: the server takes the registered name from the saved answer, or asks Razorpay once, and records it as the name the bank showed
   (`verified_name`). The name is Razorpay's, never typed or sent by the page; with no registered name, no live key or a failed call it is
