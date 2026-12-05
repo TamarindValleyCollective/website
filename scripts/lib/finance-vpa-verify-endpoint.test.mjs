@@ -150,14 +150,31 @@ test('a second admin verifies a UPI ID with the Razorpay lookup, and the name re
   assert.deepEqual(razorpay.asked, [VPA]);
 });
 
-test('whoever added the UPI details still cannot verify them', async () => {
+test('whoever added the UPI details may verify them, and it is recorded as self-verified', async () => {
   reset();
   razorpay.answers[VPA] = { vpa: VPA, success: true, customer_name: 'TEST VENDOR WORKS' };
   const { maker, accountId } = await addUpiParty();
-  const refused = await verify(maker, accountId);
+  const res = await verify(maker, accountId);
+  assert.equal(res.status, 200);
+  assert.equal(db.fin_party_accounts[0].status, 'verified');
+  assert.equal(db.fin_party_accounts[0].verified_by, 'u1');
+  assert.equal(db.fin_party_accounts[0].created_by, 'u1', 'verified by the same person who entered it: that is what "self-verified" means');
+  assert.equal(db.audit.at(-1).detail?.selfVerified, true, 'the audit log says so');
+});
+
+test('details that replace already-verified details still need a second person', async () => {
+  reset();
+  razorpay.answers[VPA] = { vpa: VPA, success: true, customer_name: 'TEST VENDOR WORKS' };
+  const { maker, checker, accountId } = await addUpiParty();
+  // the first UPI ID was verified and has since been replaced by a new, unverified one entered by the same person
+  Object.assign(db.fin_party_accounts[0], { status: 'superseded', verified_at: '2026-11-01T10:00:00Z', verified_by: 'u2' });
+  db.fin_party_accounts.push({ id: 'a-new', party_id: db.fin_party_accounts[0].party_id, entity_id: db.fin_party_accounts[0].entity_id, method: 'upi', status: 'unverified', created_by: 'u1', created_at: new Date(Date.now() + 1000).toISOString(), details_enc: db.fin_party_accounts[0].details_enc, retired_on: null });
+  const refused = await verify(maker, 'a-new');
   assert.equal(refused.status, 409, 'a rule about this account, not a lack of access (a 403 would show the page\'s "No access" screen)');
-  assert.match((await refused.json()).error, /Someone else must verify/);
-  assert.equal(db.fin_party_accounts[0].status, 'unverified');
+  assert.match((await refused.json()).error, /replace details already verified/);
+  assert.equal(db.fin_party_accounts.find((a) => a.id === 'a-new').status, 'unverified');
+  assert.equal((await verify(checker, 'a-new')).status, 200, 'a second person can verify the replacement');
+  assert.equal(accountId !== 'a-new', true);
 });
 
 test('an answer already kept is used, and Razorpay is not asked again', async () => {

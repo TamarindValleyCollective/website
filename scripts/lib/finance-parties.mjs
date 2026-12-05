@@ -324,12 +324,31 @@ export function verificationForResponse(row, names) {
 
 // Verification rules the server enforces: only unverified details, and not by whoever entered them. A row entered by
 // the operator script has no creator (null), which anyone with verify-payee may confirm.
-export function canVerifyAccount(account, verifierId) {
+/**
+ * Whether an unverified account takes the place of details that were already verified (same payee, same method): the account of a payee
+ * someone had vouched for was changed. Earlier rows that were replaced or retired count when they had been verified; a payee's first
+ * account, or a replacement of details nobody verified, does not.
+ */
+export function replacesVerified(account, siblings) {
+  return (siblings ?? []).some(
+    (s) => s.id !== account.id && s.method === account.method && Boolean(s.verified_at) && (s.status === 'superseded' || Boolean(s.retired_on))
+      && (!account.created_at || !s.created_at || s.created_at <= account.created_at),
+  );
+}
+
+/**
+ * Who may verify. Anyone with the right may verify details someone else entered, or that the operator script loaded. The person who entered
+ * them may verify them too (the result says `selfVerified`, and the caller records it), EXCEPT when they replace details that were already
+ * verified: changing a verified payee's account is the one case where a second person is still required. `siblings` is the payee's other
+ * accounts; without it the old, strict rule applies (a caller that does not say what is being replaced cannot self-verify).
+ */
+export function canVerifyAccount(account, verifierId, siblings = undefined) {
   if (account.status !== 'unverified') return { ok: false, error: 'Only unverified details can be verified.' };
-  if (account.created_by && !makerIsNotChecker(account.created_by, verifierId)) {
-    return { ok: false, error: 'Someone else must verify details you entered.' };
-  }
-  return { ok: true };
+  const own = Boolean(account.created_by) && !makerIsNotChecker(account.created_by, verifierId);
+  if (!own) return { ok: true };
+  if (siblings === undefined) return { ok: false, error: 'Someone else must verify details you entered.' };
+  if (replacesVerified(account, siblings)) return { ok: false, error: 'Someone else must verify new details that replace details already verified.' };
+  return { ok: true, selfVerified: true };
 }
 
 // fin_audit_log.detail is ids, counts and field names. This refuses anything shaped like what must not be there:

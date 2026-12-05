@@ -472,13 +472,15 @@ export async function verifyPayeeAccount(req: Request, accountId: string): Promi
   if (!gate.staff) return gate.response;
   const { staff } = gate;
   try {
-    const [account] = await rows(`/fin_party_accounts?id=eq.${accountId}&select=id,party_id,status,created_by,entity_id,details_enc,retired_on`);
+    const [account] = await rows(`/fin_party_accounts?id=eq.${accountId}&select=id,party_id,method,status,created_by,created_at,entity_id,details_enc,retired_on`);
     if (!account) return fail('Not found', 404);
     if (account.status !== 'unverified') return fail('Only unverified details can be verified.');
     if (account.retired_on && account.retired_on <= todayIST()) return fail('This account is already retired and cannot be verified.');
     const stored = JSON.parse(decryptFinanceText(account.details_enc));
     if (stored.method === 'bank' && !stored.ifsc) return fail('These bank details have no IFSC code. Add it with "Add or change details" first.');
-    const verdict = canVerifyAccount(account, staff.id);
+    // The person who entered the details may verify them unless they replace details that were already verified, which always takes a second person: so the payee's other accounts are read.
+    const siblings = await rows(`/fin_party_accounts?party_id=eq.${account.party_id}&select=id,method,status,verified_at,retired_on,created_at`);
+    const verdict = canVerifyAccount(account, staff.id, siblings);
     // 409, not 403: a 403 without a step-up code makes the admin pages show their "No access" screen, which is wrong for a rule about this one account.
     if (!verdict.ok) return fail(verdict.error ?? 'Not allowed.', 409);
     // How it was checked is recorded with who and when (the database refuses a verification without it).
@@ -506,7 +508,7 @@ export async function verifyPayeeAccount(req: Request, accountId: string): Promi
       body: JSON.stringify({ status: 'verified', verified_by: staff.id, verified_at: new Date().toISOString(), verification_method: how.method, verification_note: how.note, ...(bankName ? { verified_name: bankName } : {}) }),
     });
     // The method goes in the audit log; the free-text note stays on the row.
-    await audit(staff.id, account.entity_id, 'finance.payee_verified', account.id, { partyId: account.party_id, method: how.method });
+    await audit(staff.id, account.entity_id, 'finance.payee_verified', account.id, { partyId: account.party_id, method: how.method, ...(verdict.selfVerified ? { selfVerified: true } : {}) });
     return jsonResponse({ ok: true });
   } catch (err) {
     return serverError(err, 'verify payee account');

@@ -332,7 +332,7 @@ test('if the reveal cannot be logged, the number is not returned', async () => {
   assert.ok(!(await res.text()).includes(ACCOUNT));
 });
 
-test('verifying needs the step-up, and not by whoever entered the details', async () => {
+test('verifying needs the step-up; whoever entered the details may verify them (self-verified), and a second person may too', async () => {
   reset();
   const director1 = sign('u1', 'admin');
   await api(director1, '/parties', { method: 'POST', body: newVendor() });
@@ -341,15 +341,23 @@ test('verifying needs the step-up, and not by whoever entered the details', asyn
 
   assert.equal((await (await api(director2, `/accounts/${acctId}/verify`, { method: 'POST', body: { method: 'cancelled_cheque' } })).json()).code, 'STEP_UP_REQUIRED');
   const self = await api(director1, `/accounts/${acctId}/verify`, { method: 'POST', body: { method: 'cancelled_cheque' }, stepUp: 'u1' });
-  assert.equal(self.status, 409, 'a rule about this account: a 403 would make the page show its "No access" screen');
-  assert.equal(db.fin_party_accounts[0].status, 'unverified');
-
-  const ok = await api(director2, `/accounts/${acctId}/verify`, { method: 'POST', body: { method: 'cancelled_cheque' }, stepUp: 'u2' });
-  assert.equal(ok.status, 200);
+  assert.equal(self.status, 200, 'the person who entered the details may verify them');
   assert.equal(db.fin_party_accounts[0].status, 'verified');
-  assert.equal(db.fin_party_accounts[0].verified_by, 'u2');
+  assert.equal(db.fin_party_accounts[0].verified_by, 'u1');
   assert.equal(db.audit.at(-1).action, 'finance.payee_verified');
-  assert.equal((await api(director2, `/accounts/${acctId}/verify`, { method: 'POST', body: { method: 'cancelled_cheque' }, stepUp: 'u2' })).status, 400); // already verified
+  assert.equal(db.audit.at(-1).detail.selfVerified, true, 'the audit row says it was self-verified');
+
+  // a second person verifying someone else's details is not tagged
+  reset();
+  const d1 = sign('u1', 'admin');
+  await api(d1, '/parties', { method: 'POST', body: newVendor() });
+  const id2 = db.fin_party_accounts[0].id;
+  const d2 = sign('u2', 'admin');
+  const ok = await api(d2, `/accounts/${id2}/verify`, { method: 'POST', body: { method: 'cancelled_cheque' }, stepUp: 'u2' });
+  assert.equal(ok.status, 200);
+  assert.equal(db.fin_party_accounts[0].verified_by, 'u2');
+  assert.equal(db.audit.at(-1).detail.selfVerified, undefined);
+  assert.equal((await api(d2, `/accounts/${id2}/verify`, { method: 'POST', body: { method: 'cancelled_cheque' }, stepUp: 'u2' })).status, 400); // already verified
 });
 
 test('a finance-requests holder cannot read the directory', async () => {
