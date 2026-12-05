@@ -115,12 +115,20 @@ export function sharedAccountFlags(accounts, canonicalOf = new Map()) {
     byPrint.set(a.fingerprint, [...(byPrint.get(a.fingerprint) ?? []), a]);
   }
   const flags = new Map();
+  // When each shared account's group last grew: the newest `created_at` among its members. A review made after that counts (reviewFlags),
+  // and one made before a new member joined does not. Carried on the map itself so every caller that already passes the map gets it.
+  const groupNewest = new Map();
   for (const group of byPrint.values()) {
+    const newest = group.map((b) => b.created_at).filter(Boolean).sort().at(-1) ?? null;
     for (const a of group) {
       const others = [...new Set(group.filter((b) => canon(b.party_id) !== canon(a.party_id)).map((b) => canon(b.party_id)))];
-      if (others.length) flags.set(a.id, others);
+      if (others.length) {
+        flags.set(a.id, others);
+        if (newest) groupNewest.set(a.id, newest);
+      }
     }
   }
+  /** @type {any} */ (flags).groupNewest = groupNewest;
   return flags;
 }
 
@@ -170,8 +178,16 @@ export function validateRetirement(body, account, now = new Date()) {
 //  multiple_live_accounts  the payee has two or more bank accounts in use (a bank merger looks like this): retire the old
 //                          one, or record that keeping both is intended (that holds until a newer account is added)
 //  missing_ifsc            bank details without an IFSC cannot be verified
-//  shared_account          another party holds the same account
+//  shared_account          another party holds the same account (cleared by "mark reviewed" until another party joins it)
 //  no_replacement          a retirement is set but no other account of that kind is left to pay
+// A shared account that someone looked at and found intended (a family, a joint account) stops being flagged, until another party joins it:
+// the review (`reviewed_at`, set for all of a party's accounts by "mark reviewed") must be later than the newest account in the group.
+// Without the group's newest time (a map not built by sharedAccountFlags) the flag stays, which is the safe side.
+const sharedIsReviewed = (/** @type {any} */ a, /** @type {any} */ shared) => {
+  const newest = shared.groupNewest?.get(a.id);
+  return Boolean(a.reviewed_at && newest && a.reviewed_at >= newest);
+};
+
 export function reviewFlags(accounts, shared, today) {
   const flags = new Map();
   const add = (id, reason) => flags.set(id, [...(flags.get(id) ?? []), reason]);
@@ -185,7 +201,7 @@ export function reviewFlags(accounts, shared, today) {
   }
   for (const a of history) {
     if (isLive(a) && a.method === 'bank' && a.has_ifsc === false) add(a.id, 'missing_ifsc');
-    if (isLive(a) && (shared.get(a.id) ?? []).length) add(a.id, 'shared_account');
+    if (isLive(a) && (shared.get(a.id) ?? []).length && !sharedIsReviewed(a, shared)) add(a.id, 'shared_account');
     if (a.retired_on && !history.some((b) => b.id !== a.id && b.method === a.method && !b.retired_on)) add(a.id, 'no_replacement');
   }
   return flags;
@@ -201,6 +217,8 @@ export function accountForResponse(row, sharedWith = [], extra = {}) {
     shown: `ending ${row.last4}`,
     status: row.status,
     shared: sharedWith.length > 0,
+    // The other parties that hold this same account (ids only, as the list already names every party): who it is shared with.
+    sharedWith,
     validFrom: row.valid_from ?? null,
     retiredOn: row.retired_on ?? null,
     payableNow: accountPayableOn(row, today).payable,
