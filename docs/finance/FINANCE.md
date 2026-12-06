@@ -1157,6 +1157,11 @@ First slice, on branch `finance-09-payroll`. See `sessions/09-payroll.md` for th
   `fin_payroll_runs` (draft, confirmed, file generated, approved, settled, cancelled), `fin_payroll_lines` (snapshot of the payee
   account used, net in whole rupees, optional agreed pay, days worked and advance for 09b, the bank reference). The preparer can
   never be the approver (a check constraint on both the run and the batch). A line is frozen once the file is generated.
+- **Salary advances** (migration 0114, **drafted, not yet applied**): `fin_salary_advances` is a register of entries per employee, never edited or deleted (a mistake is voided with a reason, once): `opening` (what was owed when the register began, one per person),
+  `given` (an advance paid from the bank, normally linked to the Salaries posting that records it, which is left as it is), `recovered` (an amount taken off a month's pay: from a payroll line's `advance_deducted_paise`, or keyed in from a salary sheet for older months)
+  and `waived`. The view `fin_salary_advance_balances` gives each person's lent, recovered, waived and outstanding amounts from the live entries; it can go negative if entries are keyed out of order, and that is shown rather than refused. The database refuses a
+  recovery that differs from its payroll line, a payroll line of another person, a posting that is not to this person or is smaller than the advance, one posting or payroll line used twice, a second opening figure, and a note holding an account number. It does not
+  calculate salary: the monthly sheet still does that, and a run records the net paid.
 - **Known gap**: verification is a point-in-time check, so a once-verified account that has since gone invalid still passes the guard. A live validation of every payee account before the file is generated is the intended fix; no way to do it exists yet (under investigation). It will be one more check in `payrollBlockers`.
 - **Server** (`netlify/functions/lib/finance-payroll.ts`, routes on `finance-admin.mts`): `GET /payroll` (runs, people on payroll, who may add), `POST /payroll/employees`,
   `POST /payroll/runs` (a draft), `GET`/`PUT /payroll/runs/:id`, `POST /payroll/runs/:id/action` (`confirm`, `reopen`, `generate`, `mark_uploaded`, `approve`,
