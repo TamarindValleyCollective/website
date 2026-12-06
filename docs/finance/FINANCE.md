@@ -138,6 +138,9 @@ for esbuild, and Node 22.18+ or newer, which imports the registry `.ts` directly
   a row in `fin_party_account_files`; `GET /accounts/:id/evidence` lists them and `GET /evidence/:id` shows one (verifier + unlock, each
   view logged); the list carries only counts. The database refuses to verify by either method without its file (and the name), and never
   changes the name, the files or the method afterwards. The audit log gets the kind and ids, never the name or the files.
+  Migration 0113 (**applied to the live database on 2026-12-06**, after a dry run inside a transaction that always rolls back; checked afterwards: the two columns and their checks exist and are empty on the existing rows, the 0094 guard still refuses every update and delete, RLS is on, and no anon or authenticated grants exist) adds two optional fields to a file's record, filled when it is attached: `shown_name` (the name the bank
+  showed, 2 to 120 characters, no digits) and `note` (a comment for the verifier, up to 200 characters, no run of nine or more digits). The first admin can then
+  leave both for the second, who can confirm a name check on evidence another admin attached; rows stay append-only and the verification checks are unchanged.
   The migration was tested on the real database inside a transaction that always rolls back, then applied; checked afterwards: the
   table and column exist, the method check lists the two new methods, RLS is on with no anon/authenticated grants, both guard
   triggers are present, and the 128 existing accounts (2 verified) were untouched. The code still reads the new column and table
