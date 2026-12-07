@@ -2,7 +2,7 @@
 // Every id, name and amount below is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateRunInput, decideAction, confirmationRows, runSummary } from './finance-payroll.mjs';
+import { validateRunInput, decideAction, confirmationRows, runSummary, netPayPaise } from './finance-payroll.mjs';
 
 const E1 = '11111111-1111-4111-8111-11111111111a';
 const E2 = '22222222-2222-4222-8222-22222222222b';
@@ -138,4 +138,52 @@ test('a bonus run needs a name, defaults to paying today and carries no due date
   assert.equal(value.paymentDate, '2026-10-12');
   const salary = validateRunInput(input({ label: 'ignored' }), { today: '2026-10-12' }).value;
   assert.deepEqual([salary.runType, salary.label, salary.paymentDate], ['salary', null, '2026-11-01']);
+});
+
+// The payout formula. These are the same cases as the SQL checks on fin_payroll_net_paise (migration 0115): the two must give the same answers.
+const pay = (o) => netPayPaise({ workingDays: 27, bonusPaise: 0, extraPayPaise: 0, advanceDeductedPaise: 0, ...o });
+
+test('pay for the days is monthly pay x days worked / working days, in whole rupees', () => {
+  assert.deepEqual(pay({ monthlyPayPaise: 1800000, daysWorked: 28 }), { value: 1866700 }); // 18,666.67 -> 18,667
+  assert.deepEqual(pay({ monthlyPayPaise: 2100000, daysWorked: 28, workingDays: 31 }), { value: 1896800 }); // 18,967.74 -> 18,968
+  assert.deepEqual(pay({ monthlyPayPaise: 1800000, daysWorked: 27 }), { value: 1800000 }); // a full month is the monthly pay
+});
+
+test('rounding is half up, and a half day counts as half', () => {
+  assert.deepEqual(pay({ monthlyPayPaise: 100000, daysWorked: 0.5, workingDays: 8 }), { value: 6300 }); // 62.50 -> 63
+  assert.deepEqual(pay({ monthlyPayPaise: 100000, daysWorked: 0.7, workingDays: 28 }), { value: 2500 }); // 25.00
+  assert.deepEqual(pay({ monthlyPayPaise: 2700000, daysWorked: 26.5 }), { value: 2650000 });
+});
+
+test('extra work pay and bonus are added, the advance recovered is taken off', () => {
+  assert.deepEqual(pay({ monthlyPayPaise: 1800000, daysWorked: 27, bonusPaise: 100000, extraPayPaise: 150000, advanceDeductedPaise: 200000 }), { value: 1850000 });
+  assert.deepEqual(pay({ monthlyPayPaise: 1800000, daysWorked: 0, extraPayPaise: 150000 }), { value: 150000 }); // no days: only the extras
+});
+
+test('more days than the working days pays the extra days at the daily rate', () => {
+  assert.deepEqual(pay({ monthlyPayPaise: 1800000, daysWorked: 29 }), { value: 1933300 }); // 19,333.33 -> 19,333
+});
+
+test('the answer is exact however the decimals fall (no floating-point drift)', () => {
+  for (let tenths = 0; tenths <= 310; tenths++) {
+    for (const wd of [20, 21, 25, 26, 27, 30, 31]) {
+      const got = netPayPaise({ monthlyPayPaise: 1999900, daysWorked: tenths / 10, workingDays: wd }).value;
+      // The exact answer by BigInt: rupees x tenths x 100 / (wd x 10) rounded half up.
+      const n = 19999n * BigInt(tenths);
+      const d = BigInt(wd) * 10n;
+      assert.equal(BigInt(got), ((2n * n + d) / (2n * d)) * 100n, `${tenths} tenths of ${wd}`);
+    }
+  }
+});
+
+test('input that is not whole rupees, or out of range, is refused with a reason', () => {
+  assert.match(netPayPaise({ monthlyPayPaise: 1800050, daysWorked: 20, workingDays: 27 }).error, /whole number of rupees/);
+  assert.match(netPayPaise({ monthlyPayPaise: 0, daysWorked: 20, workingDays: 27 }).error, /Monthly pay/);
+  assert.match(netPayPaise({ monthlyPayPaise: 1800000, daysWorked: 20, workingDays: 0 }).error, /Working days/);
+  assert.match(netPayPaise({ monthlyPayPaise: 1800000, daysWorked: 20, workingDays: 32 }).error, /Working days/);
+  assert.match(netPayPaise({ monthlyPayPaise: 1800000, daysWorked: 31.5, workingDays: 27 }).error, /Days worked/);
+  assert.match(netPayPaise({ monthlyPayPaise: 1800000, daysWorked: -1, workingDays: 27 }).error, /Days worked/);
+  assert.match(netPayPaise({ monthlyPayPaise: 1800000, daysWorked: 20.25, workingDays: 27 }).error, /Days worked/);
+  assert.match(pay({ monthlyPayPaise: 1800000, daysWorked: 20, bonusPaise: 150 }).error, /whole rupees/);
+  assert.match(pay({ monthlyPayPaise: 1800000, daysWorked: 20, extraPayPaise: -100 }).error, /whole rupees/);
 });
