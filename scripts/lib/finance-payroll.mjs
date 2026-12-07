@@ -132,3 +132,30 @@ export function runSummary(run) {
   if (run.status === 'approved') return { next: 'Waiting for the bank debit to appear on the statement.' };
   return { next: NEXT[run.status] ?? null };
 }
+
+/**
+ * What a person is paid for a month prepared in the page (migration 0115, docs/finance/FINANCE.md): the farm manager keys in the month's working days, then for each
+ * person the days worked, any extra work pay, any bonus and the advance recovered, and the payout is worked out.
+ *
+ *   pay for the days = monthly pay x days worked / working days, in whole rupees, rounded half up
+ *   payout           = pay for the days + extra work pay + bonus - advance recovered
+ *
+ * Whole paise in, whole paise out; days worked takes half days (tenths of a day) and may be more than the working days (a weekly off was worked, paid at the daily rate).
+ * Integer arithmetic throughout, so there is no floating-point rounding to disagree with the database: this is the same rule as fin_payroll_net_paise, and the tests
+ * give both the same cases. Returns { value: paise } or { error }; whether the payout is more than nothing (a line's net must be) is for the caller.
+ */
+export function netPayPaise({ monthlyPayPaise, daysWorked, workingDays, bonusPaise = 0, extraPayPaise = 0, advanceDeductedPaise = 0 }) {
+  const wholeRupees = (v) => Number.isInteger(v) && v >= 0 && v % 100 === 0;
+  if (!Number.isInteger(monthlyPayPaise) || monthlyPayPaise <= 0 || monthlyPayPaise % 100 !== 0) return { error: 'Monthly pay must be a whole number of rupees.' };
+  if (!Number.isInteger(workingDays) || workingDays < 1 || workingDays > 31) return { error: 'Working days must be a whole number from 1 to 31.' };
+  const tenths = Math.round(daysWorked * 10);
+  if (typeof daysWorked !== 'number' || !Number.isFinite(daysWorked) || Math.abs(daysWorked * 10 - tenths) > 1e-9 || daysWorked < 0 || daysWorked > 31) return { error: 'Days worked must be from 0 to 31, in halves or tenths of a day.' };
+  if (!wholeRupees(bonusPaise) || !wholeRupees(extraPayPaise) || !wholeRupees(advanceDeductedPaise)) return { error: 'Bonus, extra work pay and the advance recovered must be whole rupees, not negative.' };
+  // rupees x tenths of a day / (working days x 10), rounded half up as floor((2n + d) / 2d).
+  const n = (monthlyPayPaise / 100) * tenths;
+  const d = workingDays * 10;
+  const num = 2 * n + d;
+  const den = 2 * d;
+  const payForDays = ((num - (num % den)) / den) * 100;
+  return { value: payForDays + bonusPaise + extraPayPaise - advanceDeductedPaise };
+}
