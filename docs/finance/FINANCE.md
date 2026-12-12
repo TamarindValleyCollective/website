@@ -483,6 +483,11 @@ categories, the requester); routes in `lib/finance-ledger.ts`. `0083` is applied
   `fin_allocation_party_corrections`; the amount, category, month and wording stay frozen. It exists because a reversal only undoes money coming back, so a
   salary debit whose per-person split named the wrong person (the history import found people who share a bank account matched to their partner) had no way to be put right.
   Like every finance write the app writes its audit row first and asks for the second factor.
+  A fifth (migration 0118, not yet applied): `fin_correct_allocation_unit` / `fin_correct_allocation_units` change the unit and the year of a posted **Member maintenance** allocation
+  (category type `member_contribution`; never a reversal row, a draft or a closed month; a unit in `member_households` and a year like 2024-25 are both given). A reason of ten
+  characters or more is required and kept with the old and new unit and year in the append-only `fin_allocation_unit_corrections`; the amount, category, party, month and wording stay
+  frozen. It exists because a reversal only undoes money coming back, so a maintenance credit posted without a unit or a year, or against the wrong one, had no way to be put right.
+  The app writes its audit row (`finance.allocation_unit_corrected`) first and asks for the second factor.
   A third narrow exception (migration 0086): `fin_set_allocation_party` gives a posted allocation a party only when it has none
   (never replacing one, never on a refund); `POST /allocations/{id}/party`, audited as `finance.allocation_party_set`, and a closed
   month needs close-period and a reason. In bulk, `GET /ledger/missing-parties` proposes a party for every posted line without one (read from the
@@ -728,7 +733,7 @@ Modelled on how ServiceNow lists work, because the sheet's convenience was selec
 - **Finding a unit by a member's name:** the Unit picker lists each unit with the people living in it beside it and matches on their names (`unitOptions`, the lookups carry each unit's active people); the search box also finds a posted
   line by the people of the unit it was posted to. **Back-filling:** on 2026-11-06 all 178 posted maintenance allocations (all from the history load) already had a unit and a year, so there is nothing to back-fill. For lines still being
   described, the bar's **Accept suggestions** also takes a member payer's own unit for maintenance lines (the automatic "Fill in the confident suggestions" does not, since the payer can be anybody); the bar's year and unit set many lines
-  at once. A posted allocation's unit and year are frozen (a reversal and a new allocation corrects them); if a missing one ever appears, a narrowly-scoped audited "set the unit" function is the way, not editing rows.
+  at once. A posted allocation's unit and year are frozen; a missing or wrong one is corrected by the audited `fin_correct_allocation_unit(s)` (migration 0118), not by editing rows and not by a reversal (which cannot undo a credit).
 - **Not built / limits:** the unit, year and project chosen on a line are not kept across a refresh and are not covered by Undo (the party and category still are); the line sheet's pickers do not have the kind chips;
   the server does not refuse a `member` party created through the API without a household (only the screens stop offering it).
 - **Still to do:** add the `finance_member_parties` row to the migration history; watch the triggers on the first real family-member add and removal; keep unit, year and project across a refresh and in Undo;
