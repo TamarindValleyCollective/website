@@ -74,7 +74,14 @@ async function main() {
   }
 
   await mkdir(outDir, { recursive: true });
-  await writeFile(outFile, JSON.stringify({ generatedAt: new Date().toISOString(), pages }, null, 0));
+  const generatedAt = new Date().toISOString();
+  await writeFile(outFile, JSON.stringify({ generatedAt, pages }, null, 0));
+
+  // A public copy for the admin app's "Suggest reply" (tvc-admin-next), which drafts a WhatsApp reply from the site's own words and runs where this file is not bundled. It is published
+  // at /site-content.json, so it carries only what the public site already shows: the corpus above also holds the text of the internal admin pages' shells (/internal/...), which must never be public.
+  const publicPages = pages.filter((p) => p.url !== '/internal' && !p.url.startsWith('/internal/'));
+  await writeFile(path.join(distDir, 'site-content.json'), JSON.stringify({ generatedAt, pages: publicPages }, null, 0));
+  console.log(`[chat-context] also wrote ${publicPages.length} public pages to dist/site-content.json`);
 
   const totalChars = pages.reduce((sum, p) => sum + p.text.length, 0);
   console.log(`[chat-context] wrote ${pages.length} pages (${totalChars.toLocaleString()} chars) to ${path.relative(root, outFile)}`);

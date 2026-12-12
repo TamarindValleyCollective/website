@@ -38,6 +38,13 @@
     X-Robots-Tag = "noindex"
     Cache-Control = "public, max-age=300"
 
+# The site's own pages as one public file, for tvc-admin-next's Suggest reply (scripts/build-chat-context.mjs writes it into dist, without the /internal pages): public text, but not a page to index.
+[[headers]]
+  for = "/site-content.json"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Cache-Control = "public, max-age=300"
+
 # This project's `astro dev` always daemonizes (see CLAUDE.md/AGENTS.md) —
 # it's meant to be started separately with `astro dev --background`. Telling
 # Netlify Dev not to spawn its own framework command and just proxy to the
