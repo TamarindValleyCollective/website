@@ -488,6 +488,12 @@ categories, the requester); routes in `lib/finance-ledger.ts`. `0083` is applied
   characters or more is required and kept with the old and new unit and year in the append-only `fin_allocation_unit_corrections`; the amount, category, party, month and wording stay
   frozen. It exists because a reversal only undoes money coming back, so a maintenance credit posted without a unit or a year, or against the wrong one, had no way to be put right.
   The app writes its audit row (`finance.allocation_unit_corrected`) first and asks for the second factor.
+  A sixth (migration 0119, not yet applied): `fin_reattribute_maintenance_credit` / `fin_reattribute_maintenance_credits` put a posted **credit** that was booked under the wrong category right as
+  **Member maintenance** in one step: the category (the one active `member_contribution` category), the unit, the year, the payer (an active, unmerged party) and the wording "Maintenance (YY-YY)".
+  Never a reversal row, a draft, a refund, a row that is already Member maintenance (0118 does that) or a closed month. A reason of ten characters or more is required and kept with the old and new
+  category, payer, unit, year and wording in the append-only `fin_allocation_reattributions`; the amount, month and line stay frozen. It exists because 0083's recategorise moves the category only,
+  0086 and 0112 cannot replace the payer of a credit, and 0118 only works on a row that is already maintenance, so a maintenance payment posted by hand under a shop and a purchase wording had no way back.
+  The app writes its audit row (`finance.allocation_reattributed`) first and asks for the second factor.
   A third narrow exception (migration 0086): `fin_set_allocation_party` gives a posted allocation a party only when it has none
   (never replacing one, never on a refund); `POST /allocations/{id}/party`, audited as `finance.allocation_party_set`, and a closed
   month needs close-period and a reason. In bulk, `GET /ledger/missing-parties` proposes a party for every posted line without one (read from the
