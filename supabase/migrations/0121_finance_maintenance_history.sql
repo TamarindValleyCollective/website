@@ -20,10 +20,11 @@
 --
 -- Entries are never edited or deleted (a guard refuses both). A mistake is voided with a reason, once, and a void leaves the row in
 -- place and out of the sums; the right entry is then added. Rules enforced here, not only in the screens: one live 'due' per unit and
--- year; 'how' only on a paid entry and always on it; whole rupees; a date on every paid or written-off entry (a due entry may have none);
--- a note never holds an account number.
+-- year; 'how' only on a paid entry and always on it; whole rupees;
+-- a note never holds an account number. A date may be empty: the spreadsheet these early years come from often does not know when a payment
+-- was made, and an invented date would be worse than none.
 --
--- Month convention: occurred_on is the date the money was paid or written off; for a due entry it is the date it fell due, when known.
+-- Dates: occurred_on is the date the money was paid or written off, or the date a due amount fell due, when known; otherwise empty.
 -- The app writes its audit row (finance.maintenance_history_recorded / finance.maintenance_history_voided) BEFORE each write, as it
 -- does for every finance write. fin_audit_log has no list of allowed action names, so nothing changes there.
 --
@@ -51,8 +52,7 @@ create table fin_maintenance_history (
   voided_by uuid references staff_users (id),
   void_reason text check (void_reason is null or char_length(btrim(void_reason)) between 3 and 200),
   check ((voided_at is null) = (voided_by is null) and (voided_at is null) = (void_reason is null)),
-  check ((kind = 'paid') = (how is not null)),
-  check (kind = 'due' or occurred_on is not null)
+  check ((kind = 'paid') = (how is not null))
 );
 create index fin_maintenance_history_household_idx on fin_maintenance_history (household_id, maintenance_year, occurred_on);
 -- A unit owes one amount per year; voided rows do not count.
