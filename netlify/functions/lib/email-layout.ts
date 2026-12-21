@@ -8,6 +8,10 @@ import { escapeHtml, renderEmailShell } from '../../../scripts/lib/email-layout.
 
 export { EMAIL_COLORS, escapeHtml, formatAmount, detailRow, detailTable, emailLink, renderStaffEmail } from '../../../scripts/lib/email-layout.mjs';
 
+/** Where the admin tools are, for the links in emails and alerts to the core team. One place, so moving the admin to another host is one line (see `docs/CUTOVER.md` in tvc-admin-next). */
+export const ADMIN_URL = 'https://admin-next.tvc.farm';
+export const adminUrl = (path = ''): string => `${ADMIN_URL}${path}`;
+
 export function renderBrandedEmail(bodyHtml: string): string {
   return renderEmailShell(bodyHtml, `Tamarind Valley Collective, operated by ${escapeHtml(LEGAL_ENTITY_NAME)}.`);
 }

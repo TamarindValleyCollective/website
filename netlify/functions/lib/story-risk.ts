@@ -11,7 +11,7 @@ import { restHeaders } from '../../../scripts/lib/supabase.mjs';
 import { callAnthropic } from './anthropic';
 import { checkDailyCap } from './rate-limit';
 import { sendStaffAlert } from './refund-alert';
-import { escapeHtml } from './email-layout';
+import { adminUrl, escapeHtml } from './email-layout';
 import { deleteMemberPhoto } from './member-photo-storage';
 import { isUploadedPhoto } from '../../../scripts/lib/member-photo.mjs';
 import { RISK_SYSTEM, assessRules, combine, describeChange, outcomeFor, parseModelRisk, riskPrompt } from '../../../scripts/lib/member-risk.mjs';
@@ -22,7 +22,7 @@ const RISK_MODEL = process.env.STORY_RISK_MODEL || process.env.STORY_REVIEW_MODE
 const RISK_STORE = 'member-story-risk';
 const RISK_GLOBAL_DAILY = 200;
 const RISK_TIMEOUT_MS = 15_000;
-const QUEUE_URL = 'https://admin.tvc.farm/members/';
+const QUEUE_URL = adminUrl('/members');
 
 function supabaseUrl(): string {
   const url = process.env.SUPABASE_URL;

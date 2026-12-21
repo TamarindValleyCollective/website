@@ -19,7 +19,7 @@ import { loadDelegates } from './finance-delegates';
 import { activeOn, delegateLabel } from '../../../scripts/lib/finance-delegates.mjs';
 import { deleteFinanceVoucher, getFinanceVoucher, putFinanceVoucher } from './finance-storage';
 import { sendEmail } from './booking-notify';
-import { escapeHtml, renderStaffEmail } from './email-layout';
+import { adminUrl, escapeHtml, renderStaffEmail } from './email-layout';
 import { todayIST } from '../../../scripts/lib/finance-parties.mjs';
 import { payeeFieldVisibility } from '../../../scripts/lib/finance-access.mjs';
 import { maskVpasIn } from '../../../scripts/lib/finance-vpa.mjs';
@@ -203,7 +203,7 @@ async function notifyApprovers(n: { requester: string; payee: string; amountPais
   const rupees = (n.amountPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: n.amountPaise % 100 ? 2 : 0, maximumFractionDigits: 2 });
   const html = renderStaffEmail(`  <p style="margin-top:0;"><strong>${escapeHtml(n.requester)}</strong> raised a payment request for approval.</p>
   <p>To <strong>${escapeHtml(n.payee)}</strong>, Rs ${escapeHtml(rupees)}: ${escapeHtml(n.purpose)}</p>
-  <p>Open <a href="https://admin.tvc.farm/finance/requests/">Finance requests</a> to look at it.</p>`);
+  <p>Open <a href="${adminUrl('/finance/requests')}">Finance requests</a> to look at it.</p>`);
   await sendEmail({ to: ['core-team@tvc.farm'], subject: 'Payment request to approve', html });
 }
 

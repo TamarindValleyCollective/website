@@ -1,7 +1,7 @@
 // The email twin of the daily stays WhatsApp: the same day plan, laid out for planning the kitchen. Sent to
 // core-team@tvc.farm the day before a party arrives (to plan the grocery purchase) and on the day they arrive.
 // See WHATSAPP.md.
-import { escapeHtml, renderStaffEmail } from './email-layout';
+import { adminUrl, escapeHtml, renderStaffEmail } from './email-layout';
 import { formatEventDate } from './whatsapp-send';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
@@ -39,7 +39,7 @@ export function buildStayPlanEmail(plan: any, when: 'tomorrow' | 'today'): { sub
   <p><strong>Meals that day:</strong> breakfast ${plan.breakfast}, dinner ${plan.dinner}</p>
   <p><strong>Food needs and notes:</strong><br>${list(food)}</p>
   <p><strong>Leaving that day:</strong><br>${list(leaving)}</p>
-  <p style="font-size:13px; color:#57604f;">The full day plan is on the Stays page in the <a href="https://admin.tvc.farm">admin portal</a>.</p>`);
+  <p style="font-size:13px; color:#57604f;">The full day plan is on the Stays page in the <a href="${adminUrl('/stays')}">admin portal</a>.</p>`);
 
   return { subject: `${when === 'tomorrow' ? 'Arrivals tomorrow' : 'Arrivals today'}: stays plan for ${dateLabel}`, html };
 }

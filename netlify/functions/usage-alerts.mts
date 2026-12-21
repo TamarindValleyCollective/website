@@ -12,13 +12,13 @@
 // and is mailed when it is *near* the limit, while this function still runs.
 import { rest } from './lib/staff-mfa-store';
 import { loadUsageData } from './lib/usage-store';
-import { renderStaffEmail } from './lib/email-layout';
+import { adminUrl, renderStaffEmail } from './lib/email-layout';
 import { decideNotifications, evaluateAlerts } from '../../scripts/lib/usage-rules.mjs';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 const FROM = 'TVC Website <noreply@tvc.farm>';
 const NOTIFY_TO = ['core-team@tvc.farm'];
-const PAGE_URL = 'https://admin.tvc.farm/usage';
+const PAGE_URL = adminUrl('/usage');
 
 type Alert = { key: string; level: 'warn' | 'critical'; title: string; detail: string; action?: string | null };
 
