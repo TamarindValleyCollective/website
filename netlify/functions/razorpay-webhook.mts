@@ -34,6 +34,7 @@ import { buildReceiptSubject, buildReceiptHtml } from './lib/payment-receipt';
 import { sendRefundFailureAlert, failureFromRow, sendStaffAlert, escapeHtml, formatAmount } from './lib/refund-alert';
 import { fetchBasePaymentLink, paymentMatchesKeyMode } from './lib/razorpay';
 import { routeEmail } from './lib/email-routing';
+import { adminUrl } from './lib/email-layout';
 import { sendRefundCompletedEmail } from './lib/refund-completed-email';
 import { sendWhatsAppTemplate, cleanTemplateParam, firstNameOf, formatEventDate } from './lib/whatsapp-send';
 
@@ -424,7 +425,7 @@ export default async (req: Request): Promise<Response> => {
         await sendStaffAlert(
           `⚠️ Payment received after registration closed — ${eventTitle}`,
           `<p style="margin-top:0;"><strong>${escapeHtml(payerName ?? 'A guest')}</strong> paid ${formatAmount(payment.amount, payment.currency)} for <strong>${escapeHtml(eventTitle)}</strong> (${attendeeCount} ${attendeeCount === 1 ? 'person' : 'people'}, payment ${escapeHtml(payment.id)}), but online registration for this event is already closed (${escapeHtml(base.status)}).</p>
-  <p>They were sent a normal receipt. If the event is cancelled, refund them from <a href="https://admin.tvc.farm/event-payments">the Event Payments dashboard</a>.</p>`,
+  <p>They were sent a normal receipt. If the event is cancelled, refund them from <a href="${adminUrl('/event-payments')}">the Event Payments dashboard</a>.</p>`,
           mode === 'test',
         );
       }

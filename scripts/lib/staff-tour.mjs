@@ -325,7 +325,7 @@ export const TOURS = {
       target: 'passkeys',
       tag: 'Security',
       title: 'Passkeys',
-      text: 'Face ID, Touch ID or a security key instead of a code. A passkey only works on admin.tvc.farm.',
+      text: 'Face ID, Touch ID or a security key instead of a code. A passkey only works on the address you made it on.',
     },
     {
       id: 'verify',
