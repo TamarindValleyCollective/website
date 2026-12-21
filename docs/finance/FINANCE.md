@@ -494,6 +494,11 @@ categories, the requester); routes in `lib/finance-ledger.ts`. `0083` is applied
   category, payer, unit, year and wording in the append-only `fin_allocation_reattributions`; the amount, month and line stay frozen. It exists because 0083's recategorise moves the category only,
   0086 and 0112 cannot replace the payer of a credit, and 0118 only works on a row that is already maintenance, so a maintenance payment posted by hand under a shop and a purchase wording had no way back.
   The app writes its audit row (`finance.allocation_reattributed`) first and asks for the second factor.
+  A seventh (migration 0120, not yet applied): `fin_reproject_allocation` / `fin_reproject_allocations` change only the **project** of a posted allocation in a capital category (`capex`; never a reversal row,
+  a draft, a payment that has been refunded or reversed, a project that does not exist for the entity or is cancelled, or a closed month). Any financial year's project may be chosen: a project is funded in
+  one year and its payments fall in the years after. A reason of ten characters or more is required and kept with the old and new project in the append-only `fin_allocation_reprojections`; the amount, month,
+  line, category, party and wording stay frozen. It exists because a payment posted to a placeholder project, or to none, had no way to be put against the project it was for.
+  The app writes its audit row (`finance.allocation_reprojected`) first and asks for the second factor.
   A third narrow exception (migration 0086): `fin_set_allocation_party` gives a posted allocation a party only when it has none
   (never replacing one, never on a refund); `POST /allocations/{id}/party`, audited as `finance.allocation_party_set`, and a closed
   month needs close-period and a reason. In bulk, `GET /ledger/missing-parties` proposes a party for every posted line without one (read from the
